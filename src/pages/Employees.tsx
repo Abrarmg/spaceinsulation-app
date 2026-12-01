@@ -89,16 +89,25 @@ export const Employees: React.FC = () => {
   const fetchTimeEntries = useCallback(async () => {
     if (!currentUser) return;
     try {
-      const { data, error } = await supabase
-        .from('time_entries')
-        .select('*, profiles(full_name)')
-        // Pay-period days run midnight to midnight Eastern Time.
-        .gte('clock_in', appDayStartISO(startDate))
-        .lt('clock_in', appDayStartISO(addDaysToDate(endDate, 1)))
-        .order('clock_in', { ascending: false });
+      const [inPeriod, stillOpen] = await Promise.all([
+        supabase
+          .from('time_entries')
+          .select('*, profiles(full_name)')
+          // Pay-period days run midnight to midnight Eastern Time.
+          .gte('clock_in', appDayStartISO(startDate))
+          .lt('clock_in', appDayStartISO(addDaysToDate(endDate, 1)))
+          .order('clock_in', { ascending: false }),
+        // Shifts someone forgot to clock out of before this period, so they can be fixed too.
+        supabase
+          .from('time_entries')
+          .select('*, profiles(full_name)')
+          .is('clock_out', null)
+          .lt('clock_in', appDayStartISO(startDate)),
+      ]);
 
-      if (error) throw error;
-      setTimeEntries(data as any[] || []);
+      if (inPeriod.error) throw inPeriod.error;
+      const seen = new Set((inPeriod.data || []).map((e: any) => e.id));
+      setTimeEntries([...(inPeriod.data || []), ...((stillOpen.data || []).filter((e: any) => !seen.has(e.id)))] as any[]);
     } catch (err) {
       console.error('Failed to load time entries:', err);
     }
@@ -308,6 +317,7 @@ export const Employees: React.FC = () => {
             setStartDate(start);
             setEndDate(end);
           }}
+          onEntriesChanged={fetchTimeEntries}
         />
       )}
 
