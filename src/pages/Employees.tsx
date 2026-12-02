@@ -92,7 +92,7 @@ export const Employees: React.FC = () => {
       const [inPeriod, stillOpen] = await Promise.all([
         supabase
           .from('time_entries')
-          .select('*, profiles(full_name)')
+          .select('*, profiles(full_name), time_breaks(id, break_start, break_end, auto_closed)')
           // Pay-period days run midnight to midnight Eastern Time.
           .gte('clock_in', appDayStartISO(startDate))
           .lt('clock_in', appDayStartISO(addDaysToDate(endDate, 1)))
@@ -100,7 +100,7 @@ export const Employees: React.FC = () => {
         // Shifts someone forgot to clock out of before this period, so they can be fixed too.
         supabase
           .from('time_entries')
-          .select('*, profiles(full_name)')
+          .select('*, profiles(full_name), time_breaks(id, break_start, break_end, auto_closed)')
           .is('clock_out', null)
           .lt('clock_in', appDayStartISO(startDate)),
       ]);

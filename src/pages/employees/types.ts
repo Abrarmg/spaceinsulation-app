@@ -54,6 +54,8 @@ export interface TimeEntry {
   profiles?: {
     full_name: string;
   } | null;
+  /** Breaks taken during the shift (subtracted from paid hours). */
+  time_breaks?: Array<{ id?: string; break_start: string; break_end: string | null; auto_closed?: boolean | null }> | null;
 }
 
 export interface StaffFilterState {

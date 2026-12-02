@@ -4,6 +4,7 @@ import { StatStrip } from '../../components/ui/list';
 import { AlertTriangle, Calendar, Pencil } from 'lucide-react';
 import type { TimeEntry, Profile } from './types';
 import { ShiftEditor } from './ShiftEditor';
+import { breakHours, formatBreak, paidHours } from './hours';
 
 interface PayrollLogsProps {
   timeEntries: TimeEntry[];
@@ -35,6 +36,7 @@ export const PayrollLogs: React.FC<PayrollLogsProps> = ({
       name: string, 
       rate: number, 
       totalHours: number, 
+      breakHours: number,
       regularHours: number, 
       overtimeHours: number,
       grossPay: number
@@ -51,6 +53,7 @@ export const PayrollLogs: React.FC<PayrollLogsProps> = ({
           name: entry.profiles?.full_name || profile?.full_name || 'Unknown',
           rate: profile?.profile_wages?.hourly_rate || 0,
           totalHours: 0,
+          breakHours: 0,
           regularHours: 0,
           overtimeHours: 0,
           grossPay: 0
@@ -63,11 +66,9 @@ export const PayrollLogs: React.FC<PayrollLogsProps> = ({
         return;
       }
 
-      const inTime = new Date(entry.clock_in).getTime();
-      const outTime = new Date(entry.clock_out).getTime();
-      const hours = (outTime - inTime) / (1000 * 60 * 60);
-
-      workerStats[workerId].totalHours += hours;
+      // Paid time: the shift minus its breaks.
+      workerStats[workerId].totalHours += paidHours(entry);
+      workerStats[workerId].breakHours += breakHours(entry);
     });
 
     let overallTotalHours = 0;
@@ -129,7 +130,7 @@ export const PayrollLogs: React.FC<PayrollLogsProps> = ({
       <div className="bg-white rounded-xl p-4 border border-line shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h3 className="m-0 text-base font-semibold text-navy">Pay period</h3>
-          <p className="m-0 text-xs text-muted">Hours and pay are worked out from clock-ins in this range.</p>
+          <p className="m-0 text-xs text-muted">Hours and pay are worked out from clock-ins in this range, minus breaks.</p>
         </div>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
           <Input type="date" value={startDate} onChange={e => onDateChange(e.target.value, endDate)} aria-label="Start date" />
@@ -196,6 +197,9 @@ export const PayrollLogs: React.FC<PayrollLogsProps> = ({
                   <tr key={idx} className="hover:bg-canvas transition-colors">
                     <td className="py-4 px-6">
                       <div className="text-sm font-bold text-navy">{row.name}</div>
+                      {row.breakHours > 0 && (
+                        <div className="text-xs text-muted">{formatBreak(row.breakHours)} of breaks taken off</div>
+                      )}
                     </td>
                     <td className="py-4 px-6 text-right">
                       <div className="text-sm font-semibold text-navy">{row.regularHours.toFixed(1)}</div>
@@ -246,7 +250,12 @@ export const PayrollLogs: React.FC<PayrollLogsProps> = ({
           payrollData.rows.map((row, idx) => (
             <div key={idx} className="bg-white rounded-xl border border-line shadow-card p-4 flex flex-col gap-3">
               <div className="flex items-start justify-between border-b border-mist pb-3">
-                <div className="text-sm font-bold text-navy">{row.name}</div>
+                <div>
+                  <div className="text-sm font-bold text-navy">{row.name}</div>
+                  {row.breakHours > 0 && (
+                    <div className="text-xs text-muted">{formatBreak(row.breakHours)} of breaks taken off</div>
+                  )}
+                </div>
                 {row.openShifts > 0 ? (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-2xs font-bold uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200">
                     <AlertTriangle size={11} /> Not clocked out

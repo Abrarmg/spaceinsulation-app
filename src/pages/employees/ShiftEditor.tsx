@@ -4,6 +4,7 @@ import { supabase } from '../../supabaseClient';
 import { Button, Input, Sheet } from '../../components/ui';
 import { addDaysToDate, appWallTimeToISO, partsInAppTz, todayLocal } from '../../utils/dates';
 import type { TimeEntry } from './types';
+import { breakHours, formatBreak, paidHours } from './hours';
 
 /**
  * Office staff fix a worker's clock-ins: change the times (e.g. a forgotten
@@ -72,7 +73,7 @@ const ShiftForm: React.FC<{
     'error' in result
       ? null
       : result.clockOut
-        ? `${hoursBetween(result.clockIn, result.clockOut).toFixed(2)} hours${result.nextDay ? ' · ends the next day' : ''}`
+        ? `${hoursBetween(result.clockIn, result.clockOut).toFixed(2)} hours clocked${result.nextDay ? ' · ends the next day' : ''}`
         : 'Still clocked in';
   return (
     <div className="space-y-3">
@@ -124,7 +125,8 @@ export const ShiftEditor: React.FC<ShiftEditorProps> = ({ open, worker, entries,
     () => [...entries].sort((a, b) => new Date(a.clock_in).getTime() - new Date(b.clock_in).getTime()),
     [entries]
   );
-  const totalHours = sorted.reduce((sum, e) => sum + (e.clock_out ? hoursBetween(e.clock_in, e.clock_out) : 0), 0);
+  // Paid time: each shift minus its breaks (same as payroll).
+  const totalHours = sorted.reduce((sum, e) => sum + paidHours(e), 0);
 
   const startEdit = (e: TimeEntry) => {
     setAdding(false);
@@ -153,9 +155,14 @@ export const ShiftEditor: React.FC<ShiftEditorProps> = ({ open, worker, entries,
     onChanged();
   };
 
-  // Close any break left open on a shift that now has a clock-out.
+  // Close any break left open on a shift that now has a clock-out. It's marked
+  // auto_closed so a forgotten break isn't subtracted from the worker's pay.
   const closeOpenBreaks = async (entryId: string, clockOut: string) => {
-    await supabase.from('time_breaks').update({ break_end: clockOut }).eq('time_entry_id', entryId).is('break_end', null);
+    await supabase
+      .from('time_breaks')
+      .update({ break_end: clockOut, auto_closed: true })
+      .eq('time_entry_id', entryId)
+      .is('break_end', null);
   };
 
   const saveEdit = async () => {
@@ -250,8 +257,13 @@ export const ShiftEditor: React.FC<ShiftEditorProps> = ({ open, worker, entries,
                         )}
                       </div>
                     </div>
-                    <div className="text-sm font-bold text-navy tabular-nums w-16 text-right">
-                      {running ? '—' : `${hoursBetween(e.clock_in, e.clock_out!).toFixed(2)}h`}
+                    <div className="text-right min-w-16">
+                      <div className="text-sm font-bold text-navy tabular-nums">
+                        {running ? '—' : `${paidHours(e).toFixed(2)}h`}
+                      </div>
+                      {!running && breakHours(e) > 0 && (
+                        <div className="text-2xs text-muted whitespace-nowrap">after {formatBreak(breakHours(e))} break</div>
+                      )}
                     </div>
                     <Button variant={running ? 'primary' : 'secondary'} size="sm" icon={Pencil} onClick={() => startEdit(e)}>
                       {running ? 'Clock out' : 'Edit'}
